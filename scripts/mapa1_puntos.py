@@ -31,6 +31,9 @@ import geopandas as gpd
 import pandas as pd
 from folium.plugins import MarkerCluster
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fondo import agregar_control, agregar_fondos  # noqa: E402
+
 RAIZ = Path(__file__).resolve().parent.parent
 CSV = RAIZ / "datos" / "Compromisos Abiertos en Espacios de Dialogo_Jun2026.csv"
 REGIONES = RAIZ / "datos" / "gadm41_PER_1.json"
@@ -168,8 +171,10 @@ def agregar_puntos(destino, puntos: pd.DataFrame) -> MarkerCluster:
 def main() -> int:
     puntos = preparar_puntos()
     total = len(leer_csv(CSV))
-    mapa = folium.Map(location=[-9.2, -75.0], zoom_start=6, tiles="OpenStreetMap", control_scale=True)
+    mapa = folium.Map(location=[-9.2, -75.0], zoom_start=6, tiles=None, control_scale=True)
+    agregar_fondos(mapa)
     agregar_puntos(mapa, puntos)
+    agregar_control(mapa)
 
     leyenda = "".join(
         f'<div><span style="display:inline-block;width:12px;height:12px;border-radius:50%;'

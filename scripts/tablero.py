@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mapa1_puntos as m1  # noqa: E402
 import mapa2_coropleta as m2  # noqa: E402
 import mapa3_raster as m3  # noqa: E402
+from fondo import agregar_control, agregar_fondos  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = RAIZ / "index.html"
@@ -44,13 +45,16 @@ GRILLA_ETIQUETAS = ["Menos de 1", "1 a 5", "5 a 25", "25 a 100", "100 a 500", "M
 
 
 def mapa_base(**kw) -> folium.Map:
-    opciones = dict(location=[-9.2, -75.0], zoom_start=5, tiles="OpenStreetMap",
+    opciones = dict(location=[-9.2, -75.0], zoom_start=5, tiles=None,
                     control_scale=True, width="100%", height="100%")
     opciones.update(kw)
-    return folium.Map(**opciones)
+    mapa = folium.Map(**opciones)
+    agregar_fondos(mapa)  # OpenStreetMap + dos servidores de respaldo
+    return mapa
 
 
 def incrustar(mapa: folium.Map, titulo: str) -> str:
+    agregar_control(mapa)  # selector de fondo (y de capas, si el mapa no lo tiene ya)
     documento = mapa.get_root().render()
     return (f'<iframe title="{html.escape(titulo)}" srcdoc="{html.escape(documento)}" '
             f'loading="lazy" style="width:100%;height:{ALTO_MAPA}px;border:0;display:block"></iframe>')
@@ -150,8 +154,7 @@ def datos_distritos() -> gpd.GeoDataFrame:
 
 
 def mapa_region(dist: gpd.GeoDataFrame) -> folium.Map:
-    m = mapa_base(tiles=None)
-    folium.TileLayer("OpenStreetMap", name="OpenStreetMap", control=False).add_to(m)
+    m = mapa_base()
 
     ruta = m3.RECORTES / f"{m3.clave(m3.DEPARTAMENTO).lower()}_ppp_2020_1km.tif"
     img, limites = grilla_rgba(ruta)

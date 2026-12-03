@@ -17,6 +17,8 @@ Una sola página con título, cuatro cifras clave y cuatro mapas interactivos, u
 
 Las fuentes están al pie. La página necesita internet para cargar los mosaicos de OpenStreetMap y la librería de mapas (Leaflet).
 
+**Si el fondo sale como "Access blocked".** Los servidores oficiales de OpenStreetMap pueden rechazar los mosaicos cuando el HTML se abre desde el disco (doble clic) o dentro de la vista previa de una aplicación. Por eso cada mapa trae un selector de fondo, en el ícono de capas de la esquina superior derecha, con el servidor oficial y dos servidores comunitarios de OpenStreetMap (Alemania y Francia). Si la página no se abre desde una dirección web, empieza sola con el de Alemania. En GitHub Pages se usa el oficial. El código está en `scripts/fondo.py`.
+
 ### Los tres mapas: carpeta `mapas/`
 
 | Archivo | Qué muestra | Script |
