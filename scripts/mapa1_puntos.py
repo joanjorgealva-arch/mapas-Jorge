@@ -68,24 +68,26 @@ def dentro_de_region(lon, lat, region_norm, poligonos) -> bool:
     return poligono.covers(gpd.points_from_xy([lon], [lat])[0])
 
 
-def main() -> int:
+def preparar_puntos(informar: bool = True) -> pd.DataFrame:
+    """Lee el CSV y devuelve los compromisos con lon/lat limpias y la columna
+    `aproximado` (vacía si la coordenada es la del CSV o corregida)."""
+    print_ = print if informar else (lambda *a, **k: None)
     df = leer_csv(CSV)
-    total = len(df)
-    print(f"Filas en el CSV: {total}")
+    print_(f"Filas en el CSV: {len(df)}")
 
     df["lon"] = a_numero(df["LONGITUD"])
     df["lat"] = a_numero(df["LATITUD"])
     raras = r"[^0-9.,\-\s]"
     limpiadas = df["LATITUD"].str.contains(raras, na=False) | df["LONGITUD"].str.contains(raras, na=False)
     if limpiadas.any():
-        print(f"Coordenadas con caracteres sobrantes limpiadas: {limpiadas.sum()} filas")
+        print_(f"Coordenadas con caracteres sobrantes limpiadas: {limpiadas.sum()} filas")
 
     regiones = gpd.read_file(REGIONES)
     poligonos = {normalizar(n): g for n, g in zip(regiones["NAME_1"], regiones.geometry)}
     df["region_norm"] = df["REGIÓN"].map(normalizar)
     sin_poligono = sorted(set(df["region_norm"]) - set(poligonos))
     if sin_poligono:
-        print(f"AVISO: regiones del CSV sin polígono GADM: {sin_poligono}")
+        print_(f"AVISO: regiones del CSV sin polígono GADM: {sin_poligono}")
 
     validos, corregidos, descartados = [], [], []
     for i, fila in df.iterrows():
@@ -100,8 +102,8 @@ def main() -> int:
 
     if corregidos:
         c = df.loc[corregidos]
-        print(f"Latitud con signo invertido corregida: {len(c)} filas")
-        print(c.groupby(["REGIÓN", "DISTRITO(S)", "LATITUD"]).size().rename("filas").to_string())
+        print_(f"Latitud con signo invertido corregida: {len(c)} filas")
+        print_(c.groupby(["REGIÓN", "DISTRITO(S)", "LATITUD"]).size().rename("filas").to_string())
     df["aproximado"] = ""
     if descartados:
         distritos = gpd.read_file(DISTRITOS)
@@ -109,7 +111,7 @@ def main() -> int:
             (normalizar(r), normalizar(d)): g.representative_point()
             for r, d, g in zip(distritos["NAME_1"], distritos["NAME_3"], distritos.geometry)
         }
-        print(f"Fuera de su región, ubicadas en punto aproximado: {len(descartados)} filas")
+        print_(f"Fuera de su región, ubicadas en punto aproximado: {len(descartados)} filas")
         for i in descartados:
             fila = df.loc[i]
             nombres = [n for n in str(fila["DISTRITO(S)"]).split("/") if n.strip()]
@@ -123,17 +125,19 @@ def main() -> int:
                 punto = poligonos[fila.region_norm].representative_point()
                 donde = f"región {str(fila['REGIÓN']).title()}"
             if punto is None:
-                print(f"  ID {fila['ID']}: sin región ni distrito reconocible, no se dibuja")
+                print_(f"  ID {fila['ID']}: sin región ni distrito reconocible, no se dibuja")
                 continue
             df.at[i, "lon"], df.at[i, "lat"] = punto.x, punto.y
             df.at[i, "aproximado"] = donde
             validos.append(i)
-            print(f"  ID {fila['ID']}: ({fila['LONGITUD']}, {fila['LATITUD']}) -> punto aproximado en {donde} ({punto.x:.3f}, {punto.y:.3f})")
+            print_(f"  ID {fila['ID']}: ({fila['LONGITUD']}, {fila['LATITUD']}) -> punto aproximado en {donde} ({punto.x:.3f}, {punto.y:.3f})")
 
-    puntos = df.loc[validos]
-    mapa = folium.Map(location=[-9.2, -75.0], zoom_start=6, tiles="OpenStreetMap", control_scale=True)
-    grupo = MarkerCluster(name="Compromisos", options={"spiderfyOnMaxZoom": True}).add_to(mapa)
+    return df.loc[validos]
 
+
+def agregar_puntos(destino, puntos: pd.DataFrame) -> MarkerCluster:
+    """Añade un punto por compromiso, agrupados en racimos, a un mapa o capa."""
+    grupo = MarkerCluster(name="Compromisos", options={"spiderfyOnMaxZoom": True}).add_to(destino)
     for _, fila in puntos.iterrows():
         tipo = str(fila["TIPO DE COMPROMISO"]).strip()
         contenido = (
@@ -158,6 +162,14 @@ def main() -> int:
             popup=folium.Popup(contenido, max_width=350),
             tooltip=f"ID {html.escape(str(fila['ID']))} · {html.escape(tipo)}",
         ).add_to(grupo)
+    return grupo
+
+
+def main() -> int:
+    puntos = preparar_puntos()
+    total = len(leer_csv(CSV))
+    mapa = folium.Map(location=[-9.2, -75.0], zoom_start=6, tiles="OpenStreetMap", control_scale=True)
+    agregar_puntos(mapa, puntos)
 
     leyenda = "".join(
         f'<div><span style="display:inline-block;width:12px;height:12px;border-radius:50%;'
